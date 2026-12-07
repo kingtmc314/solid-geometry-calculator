@@ -27,7 +27,7 @@ type GatewayModel = {
   id: string;
   modalities?: { input?: unknown; output?: unknown };
   supported_parameters?: unknown;
-  reasoning_options?: { effort?: unknown };
+  reasoning_options?: unknown;
   status?: unknown;
   description?: unknown;
   deprecated?: unknown;
@@ -259,7 +259,8 @@ export async function invokeGateway(
       stream: false,
       tool_choice: "none",
       ...(includes(model.supported_parameters, "reasoning") &&
-      includes(model.reasoning_options?.effort, "minimal")
+      Array.isArray(model.reasoning_options) &&
+      model.reasoning_options.some(option => record(option) && option.type === "effort" && includes(option.values, "minimal"))
         ? { reasoning: { effort: "minimal" } }
         : {}),
     };

@@ -26,7 +26,7 @@ const validModel = {
     "response_format",
     "structured_outputs",
   ],
-  reasoning_options: { effort: ["minimal", "low", "medium", "high"] },
+  reasoning_options: [{ type: "toggle" }, { type: "effort", values: ["minimal", "low", "medium", "high"] }],
 };
 const params: GatewayInvokeParams = {
   messages: [

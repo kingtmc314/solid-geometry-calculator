@@ -531,7 +531,9 @@ function safeProviderError(error: unknown): TRPCError {
   return new TRPCError({
     code: "SERVICE_UNAVAILABLE",
     message:
-      "The image service could not complete this request. Try again later.",
+      error instanceof GatewayProviderError
+        ? `AI 圖片服務未能完成此請求（模型 HTTP ${error.status}）。The image service could not complete this request (model HTTP ${error.status}).`
+        : "The image service could not complete this request. Try again later.",
   });
 }
 
