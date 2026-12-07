@@ -2,7 +2,7 @@
 
 供老師與學生使用的繁中／英文 React Web App。此儲存庫的 `main` 保存完整前端、Express/tRPC 後端、單元測試、固定依賴鎖定檔、教學文件及 Vercel 部署設定，並非只有編譯後的網頁。
 
-GitHub Pages：[開啟現有公開網站](https://kingtmc314.github.io/solid-geometry-calculator/)。`gh-pages` 保留獨立的靜態網站編譯檔；更新 `main` 不會刪除或覆寫它。Vercel 使用 `main` 與根目錄 `vercel.json`，部署網址及結果請見 [部署文件](docs/deployment.md)。
+Vercel 正式版：[開啟完整網站](https://solid-geometry-calculator-ruddy.vercel.app/)。GitHub Pages：[開啟原有靜態網站](https://kingtmc314.github.io/solid-geometry-calculator/)。`gh-pages` 保留獨立的編譯檔；更新 `main` 不會刪除或覆寫它。Vercel 已連接 `main`，推送會自動建置部署；詳見 [部署文件](docs/deployment.md)。
 
 ## 已完成的功能
 
@@ -51,7 +51,7 @@ node scripts/check-vercel-bundle.mjs
 pnpm build:pages
 ```
 
-原有 417 個單元測試涵蓋數學、題目匯入、圖片重建與 63 個向量測試。另加入 Vercel 入口、匿名 tRPC、停用 AI、批次 URL 和 API/SPA 路由的回歸測試。公開部署檢查應實測首頁、公式導航與刷新、45°/135° 向量例、手機版及 OCR/PDF worker。
+目前 424 個單元測試通過，包括原有 417 個數學、題目匯入、圖片重建與向量測試，以及 Vercel 入口、原生 ESM bundle、匿名 tRPC、停用 AI、批次 URL 和 API/SPA 路由的回歸測試。正式 Vercel 網站已實測首頁、公式導航與刷新、45°/135° 向量例、真實 2D/3D 拖點、手機英文版、七個動畫及 OCR/PDF worker。
 
 `tests/browser/` 保存實際拖點、動畫、向量、OCR／PDF 與部署刷新測試，附人工合成的 PDF 樣本；截圖輸出到忽略的 `artifacts/`。先啟動待測網站，再執行：
 
