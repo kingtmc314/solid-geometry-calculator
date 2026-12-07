@@ -30,6 +30,7 @@ const response = (data = candidate) => ({ choices: [{ finish_reason: "stop", mes
 async function caller() { return (await import("./solidVision")).solidVisionRouter.createCaller(ctx); }
 beforeEach(() => {
   vi.resetModules(); vi.clearAllMocks();
+  vi.stubEnv("SOLID_VISION_ENABLED", "true");
   vi.stubEnv("SOLID_VISION_GATEWAY_MODEL_ID", "google/gemini-3-flash");
   gateway.gatewayAvailability.mockResolvedValue({ available: true, reason: "ready", model: "google/gemini-3-flash" });
   gateway.invokeGateway.mockResolvedValue(response());
@@ -37,6 +38,16 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("configured Vercel image gateway integration", () => {
+  it("pauses before gateway catalog or inference despite configured credentials", async () => {
+    delete process.env.SOLID_VISION_ENABLED;
+    const c = await caller();
+    expect(await c.status()).toEqual({ available: false, reason: "paused", model: null });
+    await expect(c.analyze(input)).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    expect(gateway.gatewayAvailability).not.toHaveBeenCalled();
+    expect(gateway.invokeGateway).not.toHaveBeenCalled();
+    expect(builtin.listLLMModels).not.toHaveBeenCalled();
+    expect(builtin.invokeLLM).not.toHaveBeenCalled();
+  });
   it("reports the selected gateway without invoking a model or using Manus credentials", async () => {
     expect(await (await caller()).status()).toEqual({ available: true, reason: "ready", model: "google/gemini-3-flash" });
     expect(gateway.gatewayAvailability).toHaveBeenCalledWith(ctx);

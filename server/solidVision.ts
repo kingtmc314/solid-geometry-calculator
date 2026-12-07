@@ -18,6 +18,7 @@ export type SolidVisionStatus = {
   reason:
     | "ready"
     | "no-vision-model"
+    | "paused"
     | "not-configured"
     | "catalog-unavailable";
   model: string | null;
@@ -192,6 +193,9 @@ function helperCompatible(model: CatalogModel): boolean {
 }
 
 async function availability(ctx: TrpcContext): Promise<SolidVisionStatus> {
+  // User requested pausing AI. No catalog/auth/inference work unless explicitly
+  // re-enabled by the server operator in a future, separately authorized change.
+  if (process.env.SOLID_VISION_ENABLED?.trim() !== "true") return unavailable("paused");
   // A configured external gateway is a separate, explicitly selected provider.
   // Never fall back to Manus credentials if its auth/catalog/quota fails.
   if (isGatewayConfigured()) return gatewayAvailability(ctx);
@@ -552,7 +556,9 @@ export const solidVisionRouter = router({
           throw new TRPCError({
             code: "PRECONDITION_FAILED",
             message:
-              status.reason === "no-vision-model"
+              status.reason === "paused"
+                ? "AI 看圖已暫停；請使用本機手動標註、OCR 或 PDF。AI image analysis is paused; use local manual annotation, OCR or PDF."
+                : status.reason === "no-vision-model"
                 ? "No explicitly vision-capable strict JSON-schema model is available. Image analysis is disabled."
                 : status.reason === "catalog-unavailable"
                   ? "The model catalog is unavailable. Image analysis is disabled."

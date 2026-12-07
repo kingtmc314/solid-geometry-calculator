@@ -8,11 +8,9 @@
 
 前端由 Vercel CDN 提供。`server/vercelApi.ts` 在建置時先經 esbuild 將所有本機相依與 tsconfig 別名編譯為 `dist/vercel-api.js`；`api/index.mjs` 以原生 ESM 載入它，由 Vercel 作為單一 Function 執行。不要只轉譯 TypeScript，否則無副檔名 ESM 匯入會在 Node 啟動時產生 `ERR_MODULE_NOT_FOUND`。Function 不啟動獨立 listener、不載入 Vite dev server、不提供靜態網頁。`/api/*` 在 SPA fallback 之前重寫到此入口。`/formula` 等深層網址可直接開啟及重新整理。API 未知路由回 JSON 404，不會假裝成功返回 HTML。
 
-`GET /api/health` 用於部署健康檢查。`GET /api/trpc/solidVision.status` 在沒有 AI 設定時正常回覆 `available: false, reason: "not-configured"`；這不是部署故障。匿名計算、本機 OCR／PDF、動畫和手動圖片重建不需要登入或資料庫。
+`GET /api/health` 用於部署健康檢查。`GET /api/trpc/solidVision.status` 目前預設回覆 `available: false, reason: "paused", model: null`；這是產品暫停狀態，不是部署故障。匿名計算、本機 OCR／PDF、動畫和手動圖片重建不需要登入或資料庫。
 
-2026-12-07 使用者已明確要求啟用真正 AI 看圖。新增伺服器變數 `SOLID_VISION_GATEWAY_MODEL_ID=google/gemini-3-flash`，部署後以每次 Function 的 Vercel OIDC token 驗證 AI Gateway，無需複製 Manus 金鑰。模型目錄必須明示圖片及結構化輸出能力；缺設定或 OIDC 便停用。請勿把此變數設為 `VITE_*`。
-
-此 Vercel 專案已設定 AI Gateway 月度 US$1 硬預算；402 時不重試、不自動充值。單一程序的 IP／並發限制不是全站分散式請求限額，跨部署的費用上限由 Gateway 專案預算另外執行。模型、隱私、支援範圍及真實推論驗證見 [圖片文件](solid-image-modeling.md)。原 GitHub Pages 仍沒有 AI 後端。
+AI 看圖目前暫停：`solidVision.status` 預設為 `available: false, reason: "paused", model: null`；Gateway adapter、OIDC 與每月 US$1 硬預算保留但 dormant；沒有購買／top-up，也不進行新的登入或推論。模型、隱私、支援範圍及驗證紀錄見 [圖片文件](solid-image-modeling.md)。原 GitHub Pages 仍沒有 AI 後端。
 
 ## GitHub Pages
 
@@ -34,7 +32,7 @@ node scripts/check-vercel-bundle.mjs
 pnpm build:pages
 ```
 
-公開 Vercel 網站需實測首頁、公式導航及直接刷新、向量 45°／135°、3D 及 2D 真實拖点同步、390px 手機版、OCR／PDF worker，以及 API 健康。無憑證建置仍需通過停用狀態；啟用版另用 `TEST_EXPECT_VISION=ready` 執行部署檢查，再用 `tests/browser/vision_pilot_checks.py` 實際上傳至多五張題圖。此推論測試可能消耗模型額度，不是 mock；不自動重試，也不宣稱一般相片準確率。不得以 build 或 mock 成功取代公開實測。
+公開 Vercel 網站需實測首頁、公式導航及直接刷新、向量 45°／135°、3D 及 2D 真實拖点同步、390px 手機版、OCR／PDF worker，以及 API 健康。無憑證建置仍需通過停用狀態；應確認 paused 狀態與本機手動流程；不要以 `TEST_EXPECT_VISION=ready` 或上傳題圖作為目前驗證步驟。build 與 mock 成功不代表真實辨識成功。
 
 ## 部署狀態
 
@@ -42,9 +40,9 @@ pnpm build:pages
 
 正式網址：<https://solid-geometry-calculator-ruddy.vercel.app/>。API 修正程式提交為 `b13c0201a2ab9130df70678bc6624049a21123bd`；部署 `dpl_JBNsXU4QMRX9ziLNcfLvWY8dCTEo` 已為 `READY`，target 為 `production`，沒有 aliasError。此後文件更新的提交仍會自動部署。
 
-已通過 424 個單元測試、TypeScript、原有全端正式版與 Pages 建置、乾淨 GitHub 副本的安裝／公開建置及原生 Node bundle HTTP 測試。公開 Vercel 首頁及公式頁刷新正常；健康、匿名 auth、圖片模型停用狀態與批次 tRPC 回 200，未知 API 回 JSON 404。向量 45°／135°、0°／90°／180°、真正 2D／3D 拖點同步、390px/英文、七個動畫、文字/JSON、實際 OCR 與選頁 PDF 均已驗證，沒有頁面或 React render-loop 錯誤。
+已通過 424 個單元測試、TypeScript、原有全端正式版與 Pages 建置、乾淨 GitHub 副本的安裝／公開建置及原生 Node bundle HTTP 測試。公開 Vercel 首頁及公式頁刷新正常；健康、匿名 auth、paused 圖片狀態與批次 tRPC 回 200，未知 API 回 JSON 404。向量 45°／135°、0°／90°／180°、真正 2D／3D 拖點同步、390px/英文、七個動畫、文字/JSON、實際 OCR 與選頁 PDF 均已驗證，沒有頁面或 React render-loop 錯誤。
 
-首次部署雖為 `READY`，但 API 因無副檔名 ESM 匯入而回 500；已以編譯 server bundle 和原生 `.mjs` 入口修正，沒有以靜態版替代後端。首輪只完成網站部署，當時 AI 未啟用；後續本輪新增 Gateway/OIDC 看圖，仍未搬運 managed 私密金鑰。GitHub Pages `gh-pages` 保留 `4cc8d22687cd9ed823cc27de340cea8f5df90725`，原有自訂網域未改動。
+部署顯示 `READY` 只代表部署完成，不代表 AI 辨識可用。首次部署雖為 `READY`，但 API 因無副檔名 ESM 匯入而回 500；已以編譯 server bundle 和原生 `.mjs` 入口修正，沒有以靜態版替代後端。Gateway/OIDC adapter 仍 dormant，沒有搬運 managed 私密金鑰。GitHub Pages `gh-pages` 保留 `4cc8d22687cd9ed823cc27de340cea8f5df90725`，原有自訂網域未改動。
 
 ## 依據
 

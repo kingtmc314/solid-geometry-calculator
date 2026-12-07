@@ -130,6 +130,7 @@ function webpHeader(width = 2, height = 2) {
 beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
+  vi.stubEnv("SOLID_VISION_ENABLED", "true");
   vi.stubEnv("SOLID_VISION_MODEL_ID", model.id);
   env.forgeApiKey = "unit-test-only-not-a-real-key";
   llm.listLLMModels.mockResolvedValue({ object: "list", data: [model] });
@@ -138,6 +139,18 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllEnvs();
+});
+
+describe("AI paused by default", () => {
+  it.each([undefined, "", "false", "TRUE", "1"])("does not contact providers when enabled is %s", async enabled => {
+    if (enabled === undefined) delete process.env.SOLID_VISION_ENABLED;
+    else vi.stubEnv("SOLID_VISION_ENABLED", enabled);
+    const c = await caller();
+    expect(await c.status()).toEqual({ available: false, reason: "paused", model: null });
+    await expect(c.analyze(input)).rejects.toMatchObject({ code: "PRECONDITION_FAILED", message: expect.stringContaining("AI image analysis is paused") });
+    expect(llm.listLLMModels).not.toHaveBeenCalled();
+    expect(llm.invokeLLM).not.toHaveBeenCalled();
+  });
 });
 
 describe("solidVision.status — live capabilities are required (mocked catalog)", () => {

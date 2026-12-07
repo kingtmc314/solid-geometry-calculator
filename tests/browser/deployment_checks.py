@@ -30,7 +30,7 @@ with sync_playwright() as p:
         assert status['model']=='google/gemini-3-flash'
     else:
         assert not status['available'] and status['model'] is None
-        assert status['reason']=='not-configured'
+        assert status['reason'] in {'paused','not-configured'}
     response=page.request.get(BASE+'/api/missing')
     assert response.status==404 and 'application/json' in response.headers['content-type']
     assert not errors,errors

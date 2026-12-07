@@ -14,9 +14,9 @@ Vercel 正式版：[開啟完整網站](https://solid-geometry-calculator-ruddy.
 
 七個雙語動畫推導支援播放、暫停、逐步、重播和速度選擇。題目匯入支援可編輯文字／JSON、本機 OCR、選頁 PDF，以及圖片手動條件標註與確定性柱／錐重建；缺少條件、SSA 歧義及未知 k 不會被補成虛構模型。
 
-**新增真正 AI 看圖後端**：透過 Vercel AI Gateway 的 `google/gemini-3-flash` 理解圖片上的頂點、邊長、角度、直角與平行標記，並輸出可核對的條件。不只是 OCR，也不依透視比例估算長度。支援單一三角形，以及明確條件的直柱和錐體；核對後由既有精確求解器自動計算，顯示 2D／3D 圖與 LaTeX 步驟。啟用狀態以 `solidVision.status` 為準。
+**AI 看圖目前暫停**：`solidVision.status` 預設回覆 `{ available: false, reason: "paused", model: null }`；只有伺服器環境變數 `SOLID_VISION_ENABLED` 的值經 trim 後恰為 `true` 才會進入後端可用性檢查。現階段請使用本機文字／JSON、OCR、PDF 或手動圖片條件標註，逐項審閱後套用到既有精確三角形、柱體／錐體求解器。
 
-正式站使用 Vercel 每次 Function 請求注入的 OIDC 驗證，不搬移 Manus 金鑰。專案 AI Gateway 硬上限為每月 US$1；用盡上限或服務額度便停止，不自動充值。只有選圖、同意並按「AI 分析圖片」才傳送圖片；本機手動／OCR／PDF 路徑仍保留。詳見 [圖片辨識文件](docs/solid-image-modeling.md)。
+Gateway adapter 與每月 US$1 專案預算仍保留為 dormant technical history，沒有購買或自動充值；不把 catalog-ready、mock 測試或部署 READY 當成真實辨識成功。詳見 [圖片條件建模文件](docs/solid-image-modeling.md)。
 
 ## 技術與目錄
 
@@ -31,7 +31,7 @@ React 19、TypeScript 5.9、Vite 7、Tailwind 4、Wouter、Three.js、KaTeX、js
 
 ## 本機開發及測試
 
-使用 Node.js 22 LTS 與套件檔指定的 pnpm 10。不需要提供資料庫或 AI 金鑰就能使用計算器、動畫、OCR、PDF 及手動圖片建模。
+使用 Node.js 22 LTS 與套件檔指定的 pnpm 10。不需要提供資料庫或 AI 金鑰就能使用計算器、動畫、OCR、PDF 及手動圖片建模；AI 看圖目前預設暫停。
 
 ```bash
 pnpm install --frozen-lockfile
@@ -53,7 +53,7 @@ node scripts/check-vercel-bundle.mjs
 pnpm build:pages
 ```
 
-單元測試涵蓋數學、題目匯入、圖片重建、向量、Vercel 入口及無設定時的停用狀態；新增 Gateway 憑證隔離、圖片能力、嚴格輸出、逾時和預算拒絕測試。Mock 測試不代表真實看圖準確率。原有正式站首頁、公式刷新、45°/135° 向量、真實拖點、手機英文版、動畫及 OCR/PDF 已驗證；本輪真正圖片推論另列於圖片文件。
+單元測試涵蓋數學、題目匯入、圖片重建、向量、Vercel 入口及 paused 狀態；Gateway 憑證隔離、圖片能力、嚴格輸出、逾時和預算拒絕測試仍是 mock。Mock 測試不代表真實看圖準確率。原有正式站首頁、公式刷新、45°/135° 向量、真實拖點、手機英文版、動畫及 OCR/PDF 已驗證；實際圖片推論失敗紀錄另列於圖片文件。
 
 `tests/browser/` 保存實際拖點、動畫、向量、OCR／PDF 與部署刷新測試，附人工合成的 PDF 樣本；截圖輸出到忽略的 `artifacts/`。先啟動待測網站，再執行：
 
@@ -65,15 +65,15 @@ TEST_BASE_URL=http://localhost:3000/ python3 tests/browser/interaction_checks.py
 TEST_BASE_URL=http://localhost:3000/ python3 tests/browser/import_checks.py
 # deployment_checks.py 要針對不帶 AI 憑證的 Vercel 公開建置執行
 TEST_BASE_URL=https://your-project.vercel.app/ python3 tests/browser/deployment_checks.py
-# 正式站已啟用本文件選定的 Gateway 模型時
-TEST_EXPECT_VISION=ready TEST_BASE_URL=https://your-project.vercel.app/ python3 tests/browser/deployment_checks.py
+# AI 目前 paused；不要以 ready 預期或執行圖片推論
+# TEST_EXPECT_VISION=ready TEST_BASE_URL=https://your-project.vercel.app/ python3 tests/browser/deployment_checks.py
 ```
 
 ## 部署與安全
 
 Vercel 的前端由 CDN 提供，`/api/*` 路由到 Express Function；`/formula` 等前端路由刷新仍回到 SPA。GitHub Pages 仍是純靜態版，沒有後端，手動圖片建模與本機匯入不受影響。
 
-不要提交 `.env*`、`.project-config.json`、私密金鑰、`.manus*`、`.vite`、`.vercel` 或 runtime debug 檔案。登入／資料庫是可選 scaffold。AI 的單一程序 IP／並發限制不是 Vercel 全站限流；費用控制另由 Gateway 專案級硬預算跨部署執行。模型目錄逐次快取查核圖片輸入及結構化输出能力；指定 Gateway 失敗不會暗中換成 Manus 模型。沒有 Gateway 設定、OIDC 或供應商額度時不能宣稱 AI 可用。
+不要提交 `.env*`、`.project-config.json`、私密金鑰、`.manus*`、`.vite`、`.vercel` 或 runtime debug 檔案。登入／資料庫是可選 scaffold。AI 看圖目前由 `SOLID_VISION_ENABLED` 預設 paused；單一程序 IP／並發限制不是 Vercel 全站限流。Gateway adapter、OIDC 與專案級 US$1 硬預算只作 dormant technical history；未有真實成功辨識證據，不能以 catalog-ready、mock 測試或部署 READY 宣稱 AI 可用。
 
 ## 文件
 

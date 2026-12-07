@@ -41,7 +41,7 @@ describe("Vercel API portability", () => {
     const response = await fetch(`${base}/api/trpc/solidVision.status`);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ result: { data: { json: {
-      available: false, reason: "not-configured", model: null,
+      available: false, reason: "paused", model: null,
     } } } });
   });
   it("supports the actual batched tRPC URL used by the browser", async () => {
