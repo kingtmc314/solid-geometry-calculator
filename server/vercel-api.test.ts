@@ -11,7 +11,7 @@ vi.mock("./_core/env", () => ({ ENV: {
 vi.mock("./_core/context", () => ({
   createContext: async ({ req, res }: { req: unknown; res: unknown }) => ({ req, res, user: null }),
 }));
-import app from "../api/index";
+import app from "./vercelApi";
 let server: Server;
 let base: string;
 beforeAll(async () => {
@@ -65,5 +65,13 @@ describe("Vercel API portability", () => {
     expect(config.rewrites[0]).toEqual({ source: "/api/:path*", destination: "/api" });
     expect(config.rewrites[1].source).toContain("?!api");
     expect(config.rewrites[1].destination).toBe("/index.html");
+  });
+  it("deploys only the native ESM wrapper and explicitly includes the server bundle", () => {
+    const config = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+    expect(config.functions["api/index.mjs"].includeFiles).toBe("dist/vercel-api.js");
+    expect(config.functions["api/index.ts"]).toBeUndefined();
+    const entry = readFileSync(new URL("../api/index.mjs", import.meta.url), "utf8");
+    expect(entry).toContain('from "../dist/vercel-api.js"');
+    expect(entry).not.toContain('from "../server/');
   });
 });

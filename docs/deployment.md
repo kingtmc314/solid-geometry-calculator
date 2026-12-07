@@ -6,7 +6,7 @@
 
 從 GitHub 匯入 `kingtmc314/solid-geometry-calculator`，Production Branch 設為 `main`，Root Directory 保持儲存庫根目錄。根目錄 `vercel.json` 已設定 Vite preset、`pnpm install --frozen-lockfile`、`pnpm build:vercel` 及 `dist/public`。使用 Node.js 22 LTS；不需額外前端 API 金鑰。
 
-前端由 Vercel CDN 提供。`api/index.ts` 以 default export 輸出 Express app，由 Vercel 作為單一 Function 執行；不啟动獨立 listener、不載入 Vite dev server、不透過 Function 提供靜態網頁。`/api/*` 在 SPA fallback 之前重寫到此入口。`/formula` 等深層網址可直接開啟及重新整理。API 未知路由回 JSON 404，不會假裝成功返回 HTML。
+前端由 Vercel CDN 提供。`server/vercelApi.ts` 在建置時先經 esbuild 將所有本機相依與 tsconfig 別名編譯為 `dist/vercel-api.js`；`api/index.mjs` 以原生 ESM 載入它，由 Vercel 作為單一 Function 執行。不要只轉譯 TypeScript，否則無副檔名 ESM 匯入會在 Node 啟動時產生 `ERR_MODULE_NOT_FOUND`。Function 不啟動獨立 listener、不載入 Vite dev server、不提供靜態網頁。`/api/*` 在 SPA fallback 之前重寫到此入口。`/formula` 等深層網址可直接開啟及重新整理。API 未知路由回 JSON 404，不會假裝成功返回 HTML。
 
 `GET /api/health` 用於部署健康檢查。`GET /api/trpc/solidVision.status` 在沒有 AI 設定時正常回覆 `available: false, reason: "not-configured"`；這不是部署故障。匿名計算、本機 OCR／PDF、動畫和手動圖片重建不需要登入或資料庫。
 
@@ -28,6 +28,7 @@ pnpm check
 pnpm test
 pnpm build
 pnpm build:vercel
+node scripts/check-vercel-bundle.mjs
 pnpm build:pages
 ```
 

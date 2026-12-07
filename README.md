@@ -22,8 +22,8 @@ React 19、TypeScript 5.9、Vite 7、Tailwind 4、Wouter、Three.js、KaTeX、js
 
 - `client/src/`：互動介面、數學與重建計算、Three.js 圖形及前端測試。
 - `server/`、`shared/`、`drizzle/`：完整後端、型別契約、可選登入／資料庫 scaffold 及後端測試。
-- `api/index.ts`：不監聽埠的 Vercel Express API 入口，沿用同一份 tRPC router。
-- `scripts/build-public.mjs`：可重現的公開建置；移除 managed debug runtime，不把前端金鑰注入網頁。
+- `server/vercelApi.ts`、`api/index.mjs`：Express 原始碼及原生 ESM Function 入口，沿用同一份 tRPC router，不監聽埠。
+- `scripts/build-public.mjs`：可重現的公開建置；移除 managed debug runtime，不把前端金鑰注入網頁，並編譯完整 API bundle。
 - `vercel.json`：Vite 前端、API Function、公式頁重新整理 fallback 及回應安全標頭。
 - `docs/`：功能說明、數學約定、限制與部署指引。
 
@@ -43,8 +43,9 @@ pnpm test
 pnpm build
 pnpm start
 
-# Vercel：根路徑前端 + api/index.ts，由 Vercel 建置 Function
+# Vercel：根路徑前端 + 編譯 API bundle，由原生 ESM Function 載入
 pnpm build:vercel
+node scripts/check-vercel-bundle.mjs
 
 # GitHub Pages：/solid-geometry-calculator/，本機功能、無 API 請求
 pnpm build:pages

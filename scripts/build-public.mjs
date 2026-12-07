@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync, rmSync, copyFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { build as buildServer } from "esbuild";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -39,5 +40,19 @@ if (/manus-runtime|__manus__/.test(html)) {
 if (staticMode) {
   copyFileSync(path.join(output, "index.html"), path.join(output, "404.html"));
   writeFileSync(path.join(output, ".nojekyll"), "");
+} else {
+  // Vercel's plain TS transpilation does not resolve extensionless ESM or
+  // tsconfig aliases at runtime. Bundle local server modules before tracing.
+  await buildServer({
+    absWorkingDir: root,
+    entryPoints: ["server/vercelApi.ts"],
+    outfile: "dist/vercel-api.js",
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    target: "node22",
+    packages: "external",
+    tsconfig: "tsconfig.json",
+  });
 }
 console.log(`Public build complete: ${staticMode ? "static Pages" : "Vercel + API"}, base ${base}`);
