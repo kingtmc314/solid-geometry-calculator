@@ -6,6 +6,8 @@ import {
 } from "../../../shared/solidImage";
 import { dist2D } from "./geometry";
 import { reconstructSolidImage } from "./solidImageReconstruction";
+import { evaluateQuestionExpression } from "./questionImport";
+import { solvePolygon } from "./solver";
 
 const length = (
   a: string,
@@ -690,5 +692,214 @@ describe("numeric expressions and consistent units", () => {
       }),
       "image-numeric-range"
     );
+  });
+});
+
+const triangle = (patch: Partial<SolidImageAnalysis> = {}): SolidImageAnalysis =>
+  prism({
+    solidKind: "triangle", topLabels: [], rightPrism: false, height: null,
+    layoutEvidence: "Standalone triangle ABC, cyclic order explicitly printed",
+    ...patch,
+  });
+
+describe("standalone triangle photo reconstruction", () => {
+  it("extends the required version-1 coordinate-free schema with triangle", () => {
+    expect(solidImageAnalysisSchema.parse(triangle())).toEqual(triangle());
+    const json = z.toJSONSchema(solidImageAnalysisSchema) as any;
+    expect(json.properties.solidKind.enum).toEqual(["triangle", "prism", "pyramid", "unknown"]);
+    expect(json.properties.version.const).toBe(1);
+    expect(Object.keys(json.properties)).toEqual(Object.keys(prism()));
+  });
+  it("solves SSS without a solid or height and retains original cyclic givens", () => {
+    const a = triangle({ dashedEdges: [{ a: "A", b: "C" }] });
+    const result = reconstructSolidImage(a);
+    expect(result.issues.filter(i => i.severity === "error")).toEqual([]);
+    expect(result.model).toMatchObject({
+      mode: "constraints", solidType: null, height: null,
+      sideExpressions: ["3", "4", "5"], angleExpressions: ["", "", ""],
+      vertexLabels: ["A", "B", "C"], topLabels: [], dashedEdges: a.dashedEdges,
+    });
+    expect(JSON.parse(result.model!.source)).toEqual(a);
+    expect(result.model!.points).toHaveLength(3);
+    expect(result.model!.points.map(p => p.label)).toEqual(a.baseLabels);
+    expect(dist2D(result.model!.points[0], result.model!.points[1])).toBeCloseTo(3);
+    expect(dist2D(result.model!.points[1], result.model!.points[2])).toBeCloseTo(4);
+    expect(dist2D(result.model!.points[2], result.model!.points[0])).toBeCloseTo(5);
+    expect(result.model!.apexOverride).toBeNull();
+    expect(result.model!.apexLabel).toBeUndefined();
+  });
+  it("solves SAS but does not backfill the missing original side or angles", () => {
+    const result = reconstructSolidImage(triangle({
+      lengths: [length("A", "B", "3"), length("B", "C", "4")],
+      angles: [angle("A", "B", "C", "90")],
+    }));
+    expect(result.model?.sideExpressions).toEqual(["3", "4", ""]);
+    expect(result.model?.angleExpressions).toEqual(["", "90", ""]);
+    expect(dist2D(result.model!.points[2], result.model!.points[0])).toBeCloseTo(5);
+  });
+  it("solves ASA with one scale-giving side while retaining only original givens", () => {
+    const result = reconstructSolidImage(triangle({
+      lengths: [length("A", "B", "6")],
+      angles: [angle("C", "A", "B", "30"), angle("A", "B", "C", "60")],
+    }));
+    expect(result.model?.sideExpressions).toEqual(["6", "", ""]);
+    expect(result.model?.angleExpressions).toEqual(["30", "60", ""]);
+    expect(dist2D(result.model!.points[0], result.model!.points[1])).toBeCloseTo(6);
+    expect(result.model?.mode).toBe("constraints");
+  });
+  it("retains asymmetric, nonalphabetical cyclic mapping without opposite-side confusion", () => {
+    const result = reconstructSolidImage(triangle({
+      baseLabels: ["Q", "M", "Z"],
+      lengths: [length("M", "Q", "5"), length("Z", "M", "6"), length("Q", "Z", "7")],
+    }));
+    expect(result.model?.vertexLabels).toEqual(["Q", "M", "Z"]);
+    expect(result.model?.sideExpressions).toEqual(["5", "6", "7"]);
+    expect(result.model?.points[2].x).toBeCloseTo(3.8);
+    expect(result.model?.points.map(p => p.label)).toEqual(["Q", "M", "Z"]);
+  });
+  it("uses an explicit incident perpendicular mark as 90 at the shared vertex", () => {
+    const a = triangle({
+      lengths: [length("B", "A", "3"), length("C", "B", "4")],
+      relations: [relation("perpendicular", ["B", "A"], ["C", "B"])],
+    });
+    const result = reconstructSolidImage(a);
+    expect(result.model?.angleExpressions).toEqual(["", "90", ""]);
+    expect(dist2D(result.model!.points[2], result.model!.points[0])).toBeCloseTo(5);
+    expect(JSON.parse(result.model!.source).relations).toEqual(a.relations);
+    expect(result.derivations.some(d => d.en.includes("shared vertex B"))).toBe(true);
+  });
+  it("revalidates every relation, refusing false, coincident and unsupported plane relations", () => {
+    for (const r of [
+      relation("parallel", ["A", "B"], ["B", "C"]),
+      relation("parallel", ["A", "B"], ["B", "A"]),
+      relation("perpendicular", ["A", "B"], ["B", "A"]),
+    ]) nullModel(triangle({ relations: [r] }), "image-relation-conflict");
+    nullModel(triangle({ relations: [relation("perpendicular", ["A", "B"], ["A", "B", "C"])] }), "triangle-unsupported-relation");
+    nullModel(triangle({ angles: [angle("A", "B", "C", "80")], relations: [relation("perpendicular", ["A", "B"], ["C", "B"])] }), "image-conflict");
+    nullModel(triangle({ lengths: [length("A", "B", "4"), length("B", "C", "4"), length("C", "A", "5")], relations: [relation("perpendicular", ["A", "B"], ["B", "C"])] }));
+  });
+  it("accepts equivalent reverse duplicate lengths/angles, keeps first spelling and all source rows", () => {
+    const a = triangle({
+      lengths: [...triangle().lengths, length("B", "A", "1+2", "厘米")],
+      angles: [angle("A", "B", "C", "90"), angle("C", "B", "A", "45*2")],
+    });
+    const result = reconstructSolidImage(a);
+    expect(result.model?.sideExpressions).toEqual(["3", "4", "5"]);
+    expect(result.model?.angleExpressions).toEqual(["", "90", ""]);
+    expect(JSON.parse(result.model!.source)).toEqual(a);
+    nullModel(triangle({ lengths: [...triangle().lengths, length("B", "A", "4")] }), "image-conflict");
+    nullModel(triangle({ angles: [angle("A", "B", "C", "90"), angle("C", "B", "A", "80")] }), "image-conflict");
+  });
+  it("accepts consistent aliases or dimensionless units without conversion guesses", () => {
+    const a = triangle({ lengths: [length("A", "B", "3", "cm"), length("B", "C", "4", "公分"), length("C", "A", "5", "厘米")] });
+    expect(reconstructSolidImage(a).model).not.toBeNull();
+    expect(reconstructSolidImage(triangle({ lengths: triangle().lengths.map(l => ({ ...l, unit: "" })) })).model).not.toBeNull();
+    nullModel(triangle({ lengths: [...triangle().lengths, length("B", "A", "3", "mm")] }), "mixed-units");
+    nullModel(triangle({ lengths: [...triangle().lengths, length("B", "A", "3", "constructor")] }), "unsupported-unit");
+  });
+  it("refuses incomplete data, AAA with unknown scale and ambiguous SSA", () => {
+    nullModel(triangle({ lengths: [length("A", "B", "3")] }), "image-incomplete-triangle");
+    nullModel(triangle({ lengths: [], angles: [angle("B", "A", "C", "30"), angle("A", "B", "C", "60"), angle("A", "C", "B", "90")] }), "image-incomplete-triangle");
+    nullModel(triangle({ lengths: [length("A", "B", "10"), length("B", "C", "6")], angles: [angle("B", "A", "C", "30")] }), "ambiguous-ssa");
+  });
+  it("accepts uniquely resolved SSA, but never accepts contradictory angle/side data", () => {
+    expect(reconstructSolidImage(triangle({ lengths: [length("A", "B", "6"), length("B", "C", "10")], angles: [angle("B", "A", "C", "30")] })).model).not.toBeNull();
+    nullModel(triangle({ angles: [angle("A", "B", "C", "60")] }), "no-triangle");
+    nullModel(triangle({ lengths: [length("A", "B", "1"), length("B", "C", "2"), length("C", "A", "3")] }), "triangle-inequality");
+    nullModel(triangle({ angles: [angle("B", "A", "C", "100"), angle("A", "B", "C", "90")] }), "angle-sum");
+  });
+  it("resolves explicit k, preserving expressions, and refuses any unresolved k row", () => {
+    const a = triangle({ parameterK: "2", lengths: [length("A", "B", "3k"), length("B", "C", "4k"), length("C", "A", "5k")] });
+    const result = reconstructSolidImage(a);
+    expect(result.model?.parameterK).toBe("2");
+    expect(result.model?.sideExpressions).toEqual(["3k", "4k", "5k"]);
+    expect(dist2D(result.model!.points[0], result.model!.points[1])).toBeCloseTo(6);
+    nullModel(triangle({ lengths: [...triangle().lengths, length("B", "A", "3k")] }), "unresolved-k");
+    nullModel(triangle({ angles: [angle("A", "B", "C", "90k")] }), "unresolved-k");
+    nullModel(triangle({ parameterK: "two" }), "invalid-k");
+  });
+  it.each([
+    { layoutConfidence: 0.1 }, { layoutEvidence: "" },
+    { lengths: [...triangle().lengths, length("B", "A", "3", "cm", 0.2)] },
+    { angles: [angle("A", "B", "C", "90", 0.2)] },
+    { relations: [relation("perpendicular", ["A", "B"], ["B", "C"], 0.2)] },
+  ])("retains evidence and confidence gates for every triangle condition %j", patch => {
+    const a = triangle(patch);
+    nullModel(a, "image-confirmation-required");
+    expect(reconstructSolidImage(a, { confirmed: true }).model).not.toBeNull();
+  });
+  it("confirmation cannot override missing scale, conflict or unsupported triangle topology", () => {
+    for (const a of [triangle({ layoutConfidence: 0.1, lengths: [] }), triangle({ layoutConfidence: 0.1, height: "6" }), triangle({ layoutConfidence: 0.1, lengths: [...triangle().lengths, length("B", "A", "6")] })])
+      expect(reconstructSolidImage(a, { confirmed: true }).model).toBeNull();
+  });
+  it.each([
+    { topLabels: ["D", "E", "F"] }, { rightPrism: true }, { height: "6" }, { height: "" },
+    { apexLabel: "S" }, { apexFootLabel: "A" }, { apexLocation: "vertex" }, { apexLocation: "centroid" },
+  ] as Partial<SolidImageAnalysis>[])("never drops solid-only fields %j", patch => {
+    nullModel(triangle(patch), "triangle-solid-fields");
+  });
+  it.each([
+    { baseShape: "rectangle" }, { baseShape: "unknown" }, { baseShape: "polygon" },
+    { baseLabels: ["A", "B", "C", "D"] }, { baseLabels: ["A", "A", "C"] },
+  ] as Partial<SolidImageAnalysis>[])("requires exactly three distinct cyclic triangle labels %j", patch => {
+    nullModel(triangle(patch), "image-labels");
+  });
+  it.each([
+    { lengths: [...triangle().lengths, length("A", "H", "2")] },
+    { angles: [angle("A", "H", "B", "90")] },
+    { relations: [relation("perpendicular", ["A", "H"], ["B", "C"])] },
+    { dashedEdges: [{ a: "A", b: "H" }] },
+  ])("refuses helper vertices rather than dropping their conditions %j", patch => {
+    nullModel(triangle(patch), "unknown-label");
+  });
+  it("gives clear issues for unsupported equality/root notation and unrepresented conditions", () => {
+    nullModel(triangle({ lengths: [...triangle().lengths, length("B", "A", "BC")] }), "triangle-unsupported-equality");
+    nullModel(triangle({ lengths: [...triangle().lengths, length("B", "A", "sqrt(9)")] }), "triangle-unsupported-root");
+    nullModel(triangle({ lengths: [...triangle().lengths, length("B", "A", "√9")] }), "triangle-unsupported-root");
+    nullModel(triangle({ warnings: ["Unsupported equal-side marks and auxiliary vertex H cannot be represented"] }), "triangle-unsupported-condition");
+    nullModel(triangle({ relations: [{ ...relation("parallel", ["A", "B"], ["B", "C"]), kind: "equal" } as any] }), "image-schema");
+    const result = reconstructSolidImage(triangle({ lengths: [length("A", "B", "9^(1/2)"), length("B", "C", "4"), length("C", "A", "5")] }));
+    expect(result.model?.sideExpressions[0]).toBe("9^(1/2)");
+  });
+  it("cannot turn dashed lines or warnings into metric assumptions", () => {
+    nullModel(triangle({ lengths: [length("A", "B", "3"), length("B", "C", "4")], dashedEdges: [{ a: "A", b: "C" }] }), "image-incomplete-triangle");
+    const result = reconstructSolidImage(triangle({ warnings: ["Review faint printed digits"] }));
+    expect(result.model).not.toBeNull();
+    expect(result.issues.map(i => i.code)).toContain("image-warning");
+  });
+});
+
+describe("triangle photo inputs remain solver givens", () => {
+  it.each([
+    triangle(),
+    triangle({ lengths: [length("A", "B", "3"), length("B", "C", "4")], angles: [angle("A", "B", "C", "90")] }),
+    triangle({ lengths: [length("A", "B", "6")], angles: [angle("C", "A", "B", "30"), angle("A", "B", "C", "60")] }),
+    triangle({ lengths: [length("A", "B", "3"), length("B", "C", "4")], relations: [relation("perpendicular", ["A", "B"], ["B", "C"])] }),
+    triangle({ parameterK: "2", lengths: [length("A", "B", "3k"), length("B", "C", "4k"), length("C", "A", "5k")] }),
+  ])("produces solvePolygon sine/cosine/angle-sum steps from unfilled input arrays %#", a => {
+    const model = reconstructSolidImage(a).model!;
+    const result = solvePolygon(model.vertexLabels!, model.sideExpressions.map(v => evaluateQuestionExpression(v, model.parameterK)), model.angleExpressions.map(v => evaluateQuestionExpression(v, model.parameterK)));
+    expect(result.success).toBe(true);
+    expect(result.steps.length).toBeGreaterThan(0);
+    expect(result.steps.every(s => Boolean(s.latex))).toBe(true);
+    expect(result.sides.map(s => s.state)).toEqual(model.sideExpressions.map(s => s ? "given" : "solved"));
+    expect(result.angles.map(s => s.state)).toEqual(model.angleExpressions.map(s => s ? "given" : "solved"));
+  });
+  it.each(["AB and BC carry equality tick marks", "Triangle is isosceles", "輔助點 H 的条件未能編碼", "相等標記", "√3 printed but unencoded"])("does not silently discard mathematical warning %s", warning => {
+    nullModel(triangle({ warnings: [warning] }), "triangle-unsupported-condition");
+  });
+  it.each([
+    { lengths: [...triangle().lengths, length("A", "A", "1")] },
+    { angles: [angle("A", "A", "C", "30")] },
+    { relations: [relation("perpendicular", ["A", "A"], ["B", "C"])] },
+    { dashedEdges: [{ a: "A", b: "A" }] },
+  ])("rejects repeated endpoints in every supplied condition %j", patch => {
+    nullModel(triangle(patch), "repeated-label");
+  });
+  it.each(["", "0", "-1", "1/0", "alert(1)", "3cm"])("rejects invalid or nonpositive triangle expression %s", value => {
+    nullModel(triangle({ lengths: [...triangle().lengths, length("B", "A", value)] }));
+  });
+  it("refuses finite inputs producing nonfinite triangle calculations", () => {
+    nullModel(triangle({ lengths: [length("A", "B", "10^200"), length("B", "C", "10^200"), length("C", "A", "10^200")] }));
   });
 });

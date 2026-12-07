@@ -14,7 +14,9 @@ Vercel 正式版：[開啟完整網站](https://solid-geometry-calculator-ruddy.
 
 七個雙語動畫推導支援播放、暫停、逐步、重播和速度選擇。題目匯入支援可編輯文字／JSON、本機 OCR、選頁 PDF，以及圖片手動條件標註與確定性柱／錐重建；缺少條件、SSA 歧義及未知 k 不會被補成虛構模型。
 
-**真正 AI 看圖尚未啟用。** 選圖、拍照、預覽及手動建模目前可用。後端 API 已保留，但須有明確核准的相容模型與伺服器設定；沒有設定時 `solidVision.status` 回傳 `available: false`。本次 GitHub/Vercel 部署不代表啟用 AI，也不會搬運任何 Manus 私密金鑰。
+**新增真正 AI 看圖後端**：透過 Vercel AI Gateway 的 `google/gemini-3-flash` 理解圖片上的頂點、邊長、角度、直角與平行標記，並輸出可核對的條件。不只是 OCR，也不依透視比例估算長度。支援單一三角形，以及明確條件的直柱和錐體；核對後由既有精確求解器自動計算，顯示 2D／3D 圖與 LaTeX 步驟。啟用狀態以 `solidVision.status` 為準。
+
+正式站使用 Vercel 每次 Function 請求注入的 OIDC 驗證，不搬移 Manus 金鑰。專案 AI Gateway 硬上限為每月 US$1；用盡上限或服務額度便停止，不自動充值。只有選圖、同意並按「AI 分析圖片」才傳送圖片；本機手動／OCR／PDF 路徑仍保留。詳見 [圖片辨識文件](docs/solid-image-modeling.md)。
 
 ## 技術與目錄
 
@@ -51,7 +53,7 @@ node scripts/check-vercel-bundle.mjs
 pnpm build:pages
 ```
 
-目前 424 個單元測試通過，包括原有 417 個數學、題目匯入、圖片重建與向量測試，以及 Vercel 入口、原生 ESM bundle、匿名 tRPC、停用 AI、批次 URL 和 API/SPA 路由的回歸測試。正式 Vercel 網站已實測首頁、公式導航與刷新、45°/135° 向量例、真實 2D/3D 拖點、手機英文版、七個動畫及 OCR/PDF worker。
+單元測試涵蓋數學、題目匯入、圖片重建、向量、Vercel 入口及無設定時的停用狀態；新增 Gateway 憑證隔離、圖片能力、嚴格輸出、逾時和預算拒絕測試。Mock 測試不代表真實看圖準確率。原有正式站首頁、公式刷新、45°/135° 向量、真實拖點、手機英文版、動畫及 OCR/PDF 已驗證；本輪真正圖片推論另列於圖片文件。
 
 `tests/browser/` 保存實際拖點、動畫、向量、OCR／PDF 與部署刷新測試，附人工合成的 PDF 樣本；截圖輸出到忽略的 `artifacts/`。先啟動待測網站，再執行：
 
@@ -63,13 +65,15 @@ TEST_BASE_URL=http://localhost:3000/ python3 tests/browser/interaction_checks.py
 TEST_BASE_URL=http://localhost:3000/ python3 tests/browser/import_checks.py
 # deployment_checks.py 要針對不帶 AI 憑證的 Vercel 公開建置執行
 TEST_BASE_URL=https://your-project.vercel.app/ python3 tests/browser/deployment_checks.py
+# 正式站已啟用本文件選定的 Gateway 模型時
+TEST_EXPECT_VISION=ready TEST_BASE_URL=https://your-project.vercel.app/ python3 tests/browser/deployment_checks.py
 ```
 
 ## 部署與安全
 
 Vercel 的前端由 CDN 提供，`/api/*` 路由到 Express Function；`/formula` 等前端路由刷新仍回到 SPA。GitHub Pages 仍是純靜態版，沒有後端，手動圖片建模與本機匯入不受影響。
 
-不要提交 `.env*`、`.project-config.json`、私密金鑰、`.manus*`、`.vite`、`.vercel` 或 runtime debug 檔案。只提交空值的 `.env.example`。登入／資料庫是可選 scaffold，沒有對外部署時可用的憑證便不要啟用。未來 AI 啟用須另做供應商與模型驗證、分散式限流、隱私及真實圖片準確度測試，不能把單一程序的記憶體限流當成 Vercel 全站限流。
+不要提交 `.env*`、`.project-config.json`、私密金鑰、`.manus*`、`.vite`、`.vercel` 或 runtime debug 檔案。登入／資料庫是可選 scaffold。AI 的單一程序 IP／並發限制不是 Vercel 全站限流；費用控制另由 Gateway 專案級硬預算跨部署執行。模型目錄逐次快取查核圖片輸入及結構化输出能力；指定 Gateway 失敗不會暗中換成 Manus 模型。沒有 Gateway 設定、OIDC 或供應商額度時不能宣稱 AI 可用。
 
 ## 文件
 

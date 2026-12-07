@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 
 // A current finite portability check, never a provider/inference call.
-for (const name of ["BUILT_IN_FORGE_API_KEY", "BUILT_IN_FORGE_API_URL", "DATABASE_URL", "JWT_SECRET", "OAUTH_SERVER_URL", "SOLID_VISION_MODEL_ID"]) {
+for (const name of ["BUILT_IN_FORGE_API_KEY", "BUILT_IN_FORGE_API_URL", "DATABASE_URL", "JWT_SECRET", "OAUTH_SERVER_URL", "SOLID_VISION_MODEL_ID", "SOLID_VISION_GATEWAY_MODEL_ID", "AI_GATEWAY_API_KEY", "VERCEL", "VERCEL_OIDC_TOKEN"]) {
   delete process.env[name];
 }
 const { default: app } = await import("../api/index.mjs");

@@ -20,6 +20,7 @@ interface BaseCanvas2DProps {
   points: NamedPoint[];
   onPointMove?: (index: number, x: number, y: number) => void;
   showGrid?: boolean;
+  showCoordinates?: boolean;
   centers?: CentersResult | null;
   centerVisibility?: CenterVisibility;
 }
@@ -35,6 +36,7 @@ const BaseCanvas2D = forwardRef<BaseCanvas2DHandle, BaseCanvas2DProps>(function 
   points,
   onPointMove,
   showGrid = true,
+  showCoordinates = true,
   centers,
   centerVisibility,
 }, ref) {
@@ -259,9 +261,11 @@ const BaseCanvas2D = forwardRef<BaseCanvas2DHandle, BaseCanvas2DProps>(function 
       ctx.font = "bold 11px 'Space Grotesk', sans-serif";
       ctx.fillStyle = color; ctx.textAlign = "left"; ctx.textBaseline = "bottom";
       ctx.fillText(label, cx2 + 8, cy2 - 2);
-      ctx.font = "9px 'JetBrains Mono', monospace";
-      ctx.fillStyle = color + "99"; ctx.textBaseline = "top";
-      ctx.fillText(`(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)})`, cx2 + 8, cy2 + 2);
+      if (showCoordinates) {
+        ctx.font = "9px 'JetBrains Mono', monospace";
+        ctx.fillStyle = color + "99"; ctx.textBaseline = "top";
+        ctx.fillText(`(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)})`, cx2 + 8, cy2 + 2);
+      }
     };
 
     if (centers) {
@@ -300,16 +304,18 @@ const BaseCanvas2D = forwardRef<BaseCanvas2DHandle, BaseCanvas2DProps>(function 
       ctx.strokeText(points[i].label, nameX, nameY);
       ctx.fillStyle = color;
       ctx.fillText(points[i].label, nameX, nameY);
-      // Coordinates follow the label farther outside and use a smaller halo.
-      const coordX = vx + outX * (VERTEX_RADIUS + 31);
-      const coordY = vy + outY * (VERTEX_RADIUS + 31);
-      ctx.font = "9px 'JetBrains Mono', monospace";
-      ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 3;
-      ctx.strokeText(`(${points[i].x.toFixed(1)}, ${points[i].y.toFixed(1)})`, coordX, coordY);
-      ctx.fillStyle = "#62748a";
-      ctx.fillText(`(${points[i].x.toFixed(1)}, ${points[i].y.toFixed(1)})`, coordX, coordY);
+      if (showCoordinates) {
+        // Coordinates follow the label farther outside and use a smaller halo.
+        const coordX = vx + outX * (VERTEX_RADIUS + 31);
+        const coordY = vy + outY * (VERTEX_RADIUS + 31);
+        ctx.font = "9px 'JetBrains Mono', monospace";
+        ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 3;
+        ctx.strokeText(`(${points[i].x.toFixed(1)}, ${points[i].y.toFixed(1)})`, coordX, coordY);
+        ctx.fillStyle = "#62748a";
+        ctx.fillText(`(${points[i].x.toFixed(1)}, ${points[i].y.toFixed(1)})`, coordX, coordY);
+      }
     }
-  }, [points, showGrid, centers, centerVisibility]);
+  }, [points, showGrid, showCoordinates, centers, centerVisibility]);
 
   useEffect(() => {
     const canvas = canvasRef.current;

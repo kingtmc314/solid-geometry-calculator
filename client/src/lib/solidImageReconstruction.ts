@@ -91,6 +91,12 @@ export function reconstructSolidImage(
       "圖形條件格式不合法：所有欄位必填，且不可包含座標或額外欄位。",
       "Invalid diagram-condition schema: every field is required; coordinates and extra fields are forbidden."
     );
+    if (input?.solidKind === "triangle")
+      add(
+        "triangle-unsupported-condition",
+        "三角形相片只支援三個單字母頂點、明確邊長／角度及兩線垂直／平行關係。不支援輔助頂點拓撲或相等式關係；根式請使用明確數值或 (n)^(1/2)，所有條件均不可略過。",
+        "Triangle photos support three single-letter vertices, explicit lengths/angles and perpendicular/parallel line relations only. Helper-vertex topology and equality relations are unsupported; roots require an explicit value or (n)^(1/2). No condition may be dropped."
+      );
     return failed();
   }
   const a = parsed.data;
@@ -122,6 +128,8 @@ export function reconstructSolidImage(
       "warning"
     );
   }
+  if (a.solidKind === "triangle")
+    return reconstructTriangle(a, issues, derivations);
   const labels = a.baseLabels,
     n = labels.length;
   if (a.solidKind === "unknown")
@@ -668,4 +676,128 @@ export function reconstructSolidImage(
     issues,
     derivations,
   };
+}
+
+/** A standalone triangle has no solid topology. The existing draft solver owns
+ * uniqueness; original cyclic givens, not measured/filled results, are applied. */
+function reconstructTriangle(
+  a: SolidImageAnalysis,
+  issues: ImportIssue[],
+  derivations: SolidImageReconstruction["derivations"]
+): SolidImageReconstruction {
+  const add = (code: string, zh: string, en: string) =>
+    issues.push({ code, zh, en, severity: "error" });
+  const failed = (): SolidImageReconstruction => ({ model: null, issues, derivations });
+  const errors = () => issues.some(i => i.severity === "error");
+  const labels = a.baseLabels;
+  if (a.baseShape !== "triangle" || labels.length !== 3 || new Set(labels).size !== 3)
+    add("image-labels", "獨立三角形必須指定三角形及恰好三個不重複、依循環排序的頂點。", "A standalone triangle requires triangle shape and exactly three distinct, cyclically ordered vertices.");
+  if (a.topLabels.length || a.rightPrism || a.height !== null || a.apexLabel !== null || a.apexFootLabel !== null || a.apexLocation !== "unknown")
+    add("triangle-solid-fields", "獨立三角形不能同時包含頂面、直柱、高度、錐頂或垂足條件；請核對種類，不可忽略這些資料。", "A standalone triangle cannot contain top vertices, right-prism, height, apex or foot conditions; review the kind instead of discarding these fields.");
+  const checkNames = (names: string[], description: string) => {
+    if (names.some(name => !labels.includes(name)))
+      add("unknown-label", `${description} 含有三個頂點以外的標籤；目前不支援輔助頂點／垂足，請勿刪去條件來猜測圖形。`, `${description} references a vertex outside this triangle. Helper vertices/feet are unsupported; do not drop their conditions to guess a shape.`);
+    if (new Set(names).size !== names.length)
+      add("repeated-label", `${description} 含有重複端點。`, `${description} repeats an endpoint.`);
+  };
+  a.lengths.forEach(l => checkNames([l.a, l.b], `${l.a}${l.b}`));
+  a.angles.forEach(v => checkNames([v.a, v.vertex, v.b], `∠${v.a}${v.vertex}${v.b}`));
+  a.dashedEdges.forEach(e => checkNames([e.a, e.b], `${e.a}${e.b}`));
+  for (const r of a.relations) {
+    checkNames(r.first, r.first.join(""));
+    checkNames(r.second, r.second.join(""));
+    if (r.first.length !== 2 || r.second.length !== 2)
+      add("triangle-unsupported-relation", "三角形相片只支援兩端點直線之間的垂直／平行關係；平面或其他關係不可略過。", "Triangle photos support only perpendicular/parallel relations between two-endpoint lines; plane or other relations cannot be ignored.");
+  }
+  // Unsupported extracted conditions may be reported as warnings by the
+  // coordinate-free contract. Keep ordinary review warnings, but fail closed
+  // when the extraction explicitly identifies unsupported mathematical data.
+  if (a.warnings.some(w => /unsupported|not supported|cannot (?:represent|encode)|unrepresented|unencoded|equal(?:ity|[- ]sides?|[- ]lengths?|\s+marks?)?\b|isosceles|tick marks?|helper vert|auxiliary (?:point|vert)|sqrt|radical|√|不支援|未支援|無法(?:表示|編碼)|未(?:表示|編碼)|相等|等邊|等腰|輔助(?:點|頂點)|根式/i.test(w)))
+    add("triangle-unsupported-condition", "辨識提示包含不支援／未表示的條件（例如輔助頂點、相等標記或根式）；請完整修正，不能省略後建立模型。", "Extraction reports unsupported/unrepresented conditions (such as helper vertices, equality marks or root notation). Resolve every condition; it cannot be omitted for modeling.");
+  const units = new Set<string>();
+  for (const l of a.lengths) {
+    const normalized = l.unit.normalize("NFKC").trim().toLowerCase();
+    if (!Object.hasOwn(unitAliases, normalized))
+      add("unsupported-unit", `不支援的長度單位：${l.unit}。`, `Unsupported length unit: ${l.unit}.`);
+    else if (unitAliases[normalized]) units.add(unitAliases[normalized]);
+  }
+  if (units.size > 1)
+    add("mixed-units", "長度單位互相衝突；請先換算為同一單位。", "Mixed length units conflict; convert every length to one unit first.");
+  if (a.parameterK.trim() && !Number.isFinite(Number(a.parameterK)))
+    add("invalid-k", "k 須為有限數值。", "k must be a finite numeric value.");
+  const number = (raw: string, name: string, angle = false) => {
+    const v = evaluateQuestionExpression(raw, a.parameterK);
+    if (v === null) {
+      const root = /√|sqrt|根/i.test(raw);
+      const equality = /=|[A-JL-Z]/i.test(raw) && !root;
+      add(root ? "triangle-unsupported-root" : equality ? "triangle-unsupported-equality" : /k/i.test(raw) && !a.parameterK.trim() ? "unresolved-k" : "image-expression",
+        root ? `${name} 的根式語法不支援；請核對後輸入明確數值或 (n)^(1/2)，不可猜測。` : equality ? `${name} 含有未支援的符號／相等式；請輸入明確數值，不會推測相等邊。` : `${name} 未能求出明確數值；不建立數值三角形。`,
+        root ? `${name} uses unsupported root notation; review and enter an explicit number or (n)^(1/2), never a guess.` : equality ? `${name} contains unsupported symbols/equality; enter an explicit value. Equal sides are not inferred.` : `${name} has no resolved numeric value; no numeric triangle is constructed.`);
+    } else if (v <= 0 || (angle && v >= 180))
+      add("image-range", `${name} 須為正值，角度須小於 180°。`, `${name} must be positive; angles must be below 180 degrees.`);
+    return v;
+  };
+  const lengthValues = a.lengths.map(l => number(l.value, `${l.a}${l.b}`));
+  const angleValues = a.angles.map(v => number(v.value, `∠${v.a}${v.vertex}${v.b}`, true));
+  if (errors()) return failed();
+  const sides = ["", "", ""], angles = ["", "", ""];
+  const set = (values: string[], index: number, raw: string, description: string) => {
+    if (values[index] && !close(evaluateQuestionExpression(values[index], a.parameterK)!, evaluateQuestionExpression(raw, a.parameterK)!))
+      add("image-conflict", `${description} 有互相矛盾的重複條件。`, `Conflicting duplicate/reversed conditions for ${description}.`);
+    else values[index] ||= raw;
+  };
+  a.lengths.forEach(l => set(sides, labels.findIndex((name, i) => edgeKey(name, labels[(i + 1) % 3]) === edgeKey(l.a, l.b)), l.value, `${l.a}${l.b}`));
+  a.angles.forEach(v => set(angles, labels.indexOf(v.vertex), v.value, `∠${v.a}${v.vertex}${v.b}`));
+  for (const r of a.relations) {
+    const shared = r.first.filter(name => r.second.includes(name));
+    if (r.kind === "perpendicular" && shared.length === 1) {
+      set(angles, labels.indexOf(shared[0]), "90", `∠${shared[0]}`);
+      derivations.push({ zh: `明確的 ${r.first.join("")} ⟂ ${r.second.join("")} 在共同頂點 ${shared[0]} 給出 90°，不是從圖片外觀推測。`, en: `Explicit ${r.first.join("")} ⟂ ${r.second.join("")} supplies 90° at shared vertex ${shared[0]}, not inferred from image appearance.` });
+    }
+  }
+  if (errors()) return failed();
+  const base = buildQuestionModel({
+    labels: [...labels], sides, angles, points: [], shape: "triangle",
+    parameterK: a.parameterK, solidType: null, heightExpression: "", rightSolid: false,
+    source: JSON.stringify(a), parseIssues: [],
+  });
+  issues.push(...base.issues);
+  if (!base.model || base.status !== "numeric" || base.model.points.length !== 3) {
+    if (!errors()) add("image-incomplete-triangle", "三角形條件不能唯一決定尺度或形狀（包括只有角度、條件不足或 SSA 歧義）；請補充原題條件，不使用預設尺寸。", "Triangle scale/shape is not uniquely determined (angles only, incomplete data or ambiguous SSA). Add original givens; no default size is used.");
+    return failed();
+  }
+  const points = base.model.points;
+  const twiceArea = Math.abs(points.reduce((sum, p, i) => sum + p.x * points[(i + 1) % 3].y - points[(i + 1) % 3].x * p.y, 0));
+  if (points.some(p => !Number.isFinite(p.x) || !Number.isFinite(p.y)) || !Number.isFinite(twiceArea) || twiceArea <= 0) {
+    add("image-numeric-range", "三角形數值超出穩定幾何範圍；請換算尺度後重試。", "Triangle values exceed the finite geometry range; rescale before importing.");
+    return failed();
+  }
+  const vertices = new Map(points.map(p => [p.label, { x: p.x, y: p.y, z: 0 }]));
+  // Every original row is checked, even equivalent duplicates not selected for
+  // the draft arrays. Source retains units, evidence and all relation rows.
+  a.lengths.forEach((l, i) => {
+    if (!close(norm(sub(vertices.get(l.a)!, vertices.get(l.b)!)), lengthValues[i]!))
+      add("image-length-conflict", `${l.a}${l.b} 與解出的三角形長度不一致。`, `${l.a}${l.b} conflicts with the solved triangle's length.`);
+  });
+  a.angles.forEach((v, i) => {
+    const p = vertices.get(v.vertex)!;
+    const actual = Math.acos(Math.max(-1, Math.min(1, dot(unit(sub(vertices.get(v.a)!, p)), unit(sub(vertices.get(v.b)!, p)))))) * 180 / Math.PI;
+    if (!close(actual, angleValues[i]!))
+      add("image-angle-conflict", `∠${v.a}${v.vertex}${v.b} 與解出的三角形角度不一致。`, `Angle ${v.a}${v.vertex}${v.b} conflicts with the solved triangle.`);
+  });
+  for (const r of a.relations) {
+    const u = unit(sub(vertices.get(r.first[1])!, vertices.get(r.first[0])!));
+    const v = unit(sub(vertices.get(r.second[1])!, vertices.get(r.second[0])!));
+    // In a nondegenerate triangle, distinct edge lines intersect. Coincident
+    // lines are not strictly parallel; no relation is accepted by direction alone.
+    const separation = sub(vertices.get(r.second[0])!, vertices.get(r.first[0])!);
+    const valid = r.kind === "perpendicular"
+      ? Math.abs(dot(u, v)) <= 1e-5
+      : norm(cross(u, v)) <= 1e-5 && norm(cross(separation, u)) > 1e-5 * Math.max(1, norm(separation));
+    if (!valid)
+      add("image-relation-conflict", `${r.first.join("")} 與 ${r.second.join("")} 的${r.kind === "perpendicular" ? "垂直" : "平行"}關係不成立。`, `${r.first.join("")} and ${r.second.join("")} do not satisfy the stated ${r.kind} relation.`);
+  }
+  if (errors()) return failed();
+  derivations.push({ zh: "只依原題的邊角條件唯一求出三角形；保留原始輸入供正弦／餘弦定律步驟使用，未使用圖像比例或預設尺寸。", en: "The triangle is uniquely solved from original edge/angle givens. Original inputs are retained for sine/cosine-rule steps, without image proportions or default dimensions." });
+  return { model: { ...base.model, mode: "constraints", solidType: null, height: null, topLabels: [], dashedEdges: a.dashedEdges.map(e => ({ ...e })) }, issues, derivations };
 }

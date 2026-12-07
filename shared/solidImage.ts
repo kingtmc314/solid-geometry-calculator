@@ -14,7 +14,7 @@ const confidence = z.number().finite().min(0).max(1);
 export const solidImageAnalysisSchema = z
   .object({
     version: z.literal(1),
-    solidKind: z.enum(["prism", "pyramid", "unknown"]),
+    solidKind: z.enum(["triangle", "prism", "pyramid", "unknown"]),
     baseShape: z.enum([
       "triangle",
       "rectangle",
