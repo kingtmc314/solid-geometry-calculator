@@ -7,8 +7,8 @@ export type Lang = "zh" | "en";
 export const translations = {
   zh: {
     // App header
-    appTitle: "立體幾何計算器",
-    appSubtitle: "Solid Geometry Calculator",
+    appTitle: "平面及立體三角計算器",
+    appSubtitle: "Plane & Solid Trigonometry Calculator",
     langSwitch: "English",
 
     // Two-step flow
@@ -72,6 +72,12 @@ export const translations = {
     coordLabel: "坐標",
     centerNote: "（三角形有精確值；多邊形為近似）",
     centerNoteTriangle: "（三角形精確計算）",
+    showEulerLine: "Euler 線",
+    eulerLineTitle: "Euler 線與九點圓圓心 N",
+    eulerLineDesc: "外心 O、重心 G、垂心 H 共線；N 為 OH 的中點。",
+    eulerLineEquilateral: "正三角形：O = G = H = I，Euler 線沒有唯一方向。",
+    eulerLineRatio: "OG : GH = 1 : 2",
+    ninePointCenter: "N（OH 中點）",
 
     // 3D results tabs
     tabVolume: "體積",
@@ -97,6 +103,8 @@ export const translations = {
     dihedralMatrixHint: "點擊任意格子可直接選取對應的兩個平面",
     dihedralClickHint: "可在右側 3D 圖點擊兩個面來選取",
     colFace: "平面",
+    obliqueFaceShortcut: "斜面快捷",
+    obliqueFaceHint: "選取底面與側面的交角（斜面）",
 
     // Viewer
     viewerHint: "拖曳旋轉 · 滾輪縮放 · 右鍵平移 · 點擊面選取交角",
@@ -109,6 +117,22 @@ export const translations = {
     canvas2DHint: "可拖曳頂點調整位置",
     canvas2DGrid: "顯示格線",
 
+    // Line-plane angle
+    sectionLinePlane: "線面交角",
+    labelSelectEdge: "選擇稜線",
+    labelSelectFace: "選擇平面",
+    linePlaneAngle: "線面交角",
+    linePlaneHint: "選擇一條稜線和一個平面",
+    linePlaneDesc: "線與平面交角 = arcsin(|線方向 · 法向量|)",
+
+    // Dihedral unfold
+    sectionUnfold: "交角攤平圖",
+    unfoldHint: "展示兩個面攤平後的 2D 圖像",
+
+    // Solid net
+    sectionNet: "展開圖",
+    netHint: "立體展開後的平面圖，虚線為折疊線",
+
     // Status
     statusPoints: "點",
     statusPrism: "柱體",
@@ -116,8 +140,8 @@ export const translations = {
   },
 
   en: {
-    appTitle: "Solid Geometry Calculator",
-    appSubtitle: "立體幾何計算器",
+    appTitle: "Plane & Solid Trigonometry Calculator",
+    appSubtitle: "平面及立體三角計算器",
     langSwitch: "中文",
 
     step1Label: "Step 1: Base",
@@ -200,6 +224,8 @@ export const translations = {
     dihedralMatrixHint: "Click any cell to select the two corresponding faces",
     dihedralClickHint: "You can also click faces in the 3D view on the right",
     colFace: "Face",
+    obliqueFaceShortcut: "Oblique Face",
+    obliqueFaceHint: "Select base ↔ lateral face angle (oblique face)",
 
     viewerHint: "Drag to rotate · Scroll to zoom · Right-click to pan · Click face to select",
     viewerNeedPoints: "Please set at least 3 vertices",
@@ -209,6 +235,22 @@ export const translations = {
 
     canvas2DHint: "Drag vertices to reposition",
     canvas2DGrid: "Show grid",
+
+    // Line-plane angle
+    sectionLinePlane: "Line-Plane Angle",
+    labelSelectEdge: "Select Edge",
+    labelSelectFace: "Select Plane",
+    linePlaneAngle: "Line-Plane Angle",
+    linePlaneHint: "Select one edge and one face",
+    linePlaneDesc: "Angle = arcsin(|line dir · normal|)",
+
+    // Dihedral unfold
+    sectionUnfold: "Dihedral Unfold",
+    unfoldHint: "2D diagram of the two faces unfolded flat",
+
+    // Solid net
+    sectionNet: "Net (Unfolded)",
+    netHint: "Flat net of the solid; dashed lines are fold edges",
 
     statusPoints: "pts",
     statusPrism: "Prism",

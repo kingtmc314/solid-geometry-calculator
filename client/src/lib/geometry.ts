@@ -16,6 +16,7 @@ export interface NamedPoint {
   label: string;
   x: number;
   y: number;
+  z?: number; // optional base z (default 0)
 }
 
 export interface Point2D {
@@ -104,6 +105,16 @@ export function computeBase(pts: NamedPoint[]): BaseResult {
 
 // ─── Four Special Centers ─────────────────────────────────────────────────────
 
+export interface EulerLineData {
+  /** Exact for a non-degenerate triangle only. */
+  ninePointCenter: Point2D | null;
+  /** In an equilateral triangle O=G=H=I, so the Euler line has no unique direction. */
+  isEquilateral: boolean;
+  og: number | null;
+  gh: number | null;
+  oh: number | null;
+}
+
 export interface CentersResult {
   /** Centroid (形心) — always defined */
   centroid: Point2D;
@@ -126,6 +137,9 @@ export interface CentersResult {
   orthocenter: Point2D | null;
   orthocenterExists: boolean;
   orthocenterNote?: string;
+
+  /** Euler-line data (exact for a triangle; unavailable for general polygons). */
+  eulerLine: EulerLineData | null;
 }
 
 /**
@@ -201,6 +215,25 @@ export function computeCenters(pts: NamedPoint[]): CentersResult {
       };
     }
 
+    const eulerLine: EulerLineData | null = circumcenter && orthocenter
+      ? (() => {
+          const og = dist2D(circumcenter, centroid);
+          const gh = dist2D(centroid, orthocenter);
+          const oh = dist2D(circumcenter, orthocenter);
+          const isEquilateral = oh < 1e-8;
+          return {
+            ninePointCenter: {
+              x: (circumcenter.x + orthocenter.x) / 2,
+              y: (circumcenter.y + orthocenter.y) / 2,
+            },
+            isEquilateral,
+            og,
+            gh,
+            oh,
+          };
+        })()
+      : null;
+
     return {
       centroid,
       centroidExists: true,
@@ -212,6 +245,7 @@ export function computeCenters(pts: NamedPoint[]): CentersResult {
       inradius,
       orthocenter,
       orthocenterExists: orthocenter !== null,
+      eulerLine,
     };
   }
 
@@ -280,6 +314,7 @@ export function computeCenters(pts: NamedPoint[]): CentersResult {
     orthocenter,
     orthocenterExists: orthocenter !== null,
     orthocenterNote: note("zh"),
+    eulerLine: null,
   };
 }
 
@@ -364,18 +399,24 @@ export function computeSolid(
   pts: NamedPoint[],
   solidType: SolidType,
   height: number,
-  apexLabel = "A'"
+  apexLabel = "A'",
+  apexPosition?: Point3D | null,
+  upperLabels?: string[],
 ): SolidResult {
   const n = pts.length;
-  const baseVerts3D: Point3D[] = pts.map((p) => ({ x: p.x, y: p.y, z: 0 }));
+  const topLabels = pts.map((p, i) => upperLabels?.[i] || `${p.label}'`);
+  const baseVerts3D: Point3D[] = pts.map((p) => ({ x: p.x, y: p.y, z: p.z ?? 0 }));
 
   let topVerts3D: Point3D[];
   if (solidType === "prism") {
-    topVerts3D = pts.map((p) => ({ x: p.x, y: p.y, z: height }));
+    topVerts3D = pts.map((p) => ({ x: p.x, y: p.y, z: (p.z ?? 0) + height }));
   } else {
+    // A pyramid apex may be freely repositioned. Otherwise it starts above the
+    // base centroid at the requested perpendicular height.
     const cx = pts.reduce((s, p) => s + p.x, 0) / n;
     const cy = pts.reduce((s, p) => s + p.y, 0) / n;
-    topVerts3D = [{ x: cx, y: cy, z: height }];
+    const baseZ = pts.reduce((s, p) => s + (p.z ?? 0), 0) / n;
+    topVerts3D = [apexPosition ? { ...apexPosition } : { x: cx, y: cy, z: baseZ + height }];
   }
 
   const faces: Face3D[] = [];
@@ -393,7 +434,6 @@ export function computeSolid(
   });
 
   if (solidType === "prism") {
-    const topLabels = pts.map((p) => `${p.label}'`);
     const topN: Point3D = { x: -baseNDown.x, y: -baseNDown.y, z: -baseNDown.z };
     faces.push({
       vertexLabels: topLabels,
@@ -411,7 +451,7 @@ export function computeSolid(
         topVerts3D[j],
         topVerts3D[i],
       ];
-      const lLabels = [pts[i].label, pts[j].label, `${pts[j].label}'`, `${pts[i].label}'`];
+      const lLabels = [pts[i].label, pts[j].label, topLabels[j], topLabels[i]];
       faces.push({
         vertexLabels: lLabels,
         name: lLabels.join(""),
@@ -447,7 +487,7 @@ export function computeSolid(
       lateralEdgeLengths.push(
         Math.sqrt((t.x - b.x) ** 2 + (t.y - b.y) ** 2 + (t.z - b.z) ** 2)
       );
-      lateralEdgeLabels.push(`${pts[i].label}${pts[i].label}'`);
+      lateralEdgeLabels.push(`${pts[i].label}${topLabels[i]}`);
     }
   } else {
     const apex = topVerts3D[0];
@@ -587,19 +627,79 @@ export function dihedralArcInfo(
   };
 }
 
+// ─── Line-plane angle ───────────────────────────────────────────────────────────
+
+/**
+ * Compute the angle between a line (defined by two 3D points) and a plane (defined by its normal).
+ * The angle between a line and a plane is the complement of the angle between the line and the normal:
+ *   θ = arcsin(|cos(α)|) where α = angle between line direction and plane normal
+ * Returns angle in degrees [0, 90].
+ */
+export function linePlaneAngle(
+  p1: Point3D,
+  p2: Point3D,
+  planeNormal: Point3D
+): number {
+  const lineDir = normalize(sub3(p2, p1));
+  const n = normalize(planeNormal);
+  // sin(θ) = |lineDir · n|
+  const sinTheta = Math.abs(dot3(lineDir, n));
+  return (Math.asin(Math.min(1, sinTheta)) * 180) / Math.PI;
+}
+
+/**
+ * Get all edges of a solid as pairs of vertex labels.
+ */
+export function getSolidEdges(
+  pts: NamedPoint[],
+  solidType: SolidType,
+  apexLabel: string,
+  upperLabels?: string[]
+): Array<{ label: string; v1: string; v2: string }> {
+  const n = pts.length;
+  const topLabels = pts.map((p, i) => upperLabels?.[i] || `${p.label}'`);
+  const edges: Array<{ label: string; v1: string; v2: string }> = [];
+
+  // Base edges
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    edges.push({ label: `${pts[i].label}${pts[j].label}`, v1: pts[i].label, v2: pts[j].label });
+  }
+
+  if (solidType === "prism") {
+    // Top edges
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      edges.push({ label: `${topLabels[i]}${topLabels[j]}`, v1: topLabels[i], v2: topLabels[j] });
+    }
+    // Lateral edges
+    for (let i = 0; i < n; i++) {
+      edges.push({ label: `${pts[i].label}${topLabels[i]}`, v1: pts[i].label, v2: topLabels[i] });
+    }
+  } else {
+    // Pyramid lateral edges
+    for (let i = 0; i < n; i++) {
+      edges.push({ label: `${pts[i].label}${apexLabel}`, v1: pts[i].label, v2: apexLabel });
+    }
+  }
+
+  return edges;
+}
+
 // ─── Colour palette ───────────────────────────────────────────────────────────
 
-// Elegant tech palette: indigo, teal, violet, rose, amber, emerald, sky, fuchsia
+// High-contrast palette: maximally distinguishable colours for up to 8 faces
+// Based on IBM Design Language accessible palette
 export const FACE_COLORS = [
-  "#6366f1", // indigo — base
-  "#14b8a6", // teal — top
-  "#8b5cf6", // violet
-  "#f43f5e", // rose
-  "#f59e0b", // amber
-  "#10b981", // emerald
-  "#0ea5e9", // sky
-  "#d946ef", // fuchsia
-  "#fb923c", // orange
+  "#2563eb", // vivid blue    — base
+  "#dc2626", // vivid red     — top
+  "#16a34a", // vivid green   — lateral 1
+  "#d97706", // vivid amber   — lateral 2
+  "#7c3aed", // vivid purple  — lateral 3
+  "#0891b2", // vivid cyan    — lateral 4
+  "#db2777", // vivid pink    — lateral 5
+  "#65a30d", // vivid lime    — lateral 6
+  "#ea580c", // vivid orange  — lateral 7
 ];
 
 export const CENTER_COLORS = {
@@ -611,4 +711,75 @@ export const CENTER_COLORS = {
 
 export function getFaceColor(index: number): string {
   return FACE_COLORS[index % FACE_COLORS.length];
+}
+
+// ─── Inverse dihedral: given target angle, find height ────────────────────────
+
+export interface InverseDihedralResult {
+  height: number | null;
+  found: boolean;
+  actualAngle: number;
+  iterations: Array<{ h: number; angle: number }>;
+  inRange: boolean;
+  minAngle: number;
+  maxAngle: number;
+  solveTarget: "height";
+}
+
+/**
+ * Given a solid's base polygon, solid type, face indices, and a target dihedral
+ * angle, find the height that produces that angle using bisection.
+ */
+export function inverseDihedralByHeight(
+  pts: NamedPoint[],
+  solidType: SolidType,
+  faceAIdx: number,
+  faceBIdx: number,
+  targetAngleDeg: number,
+  apexLabel = "A'"
+): InverseDihedralResult {
+  const getDihedral = (h: number): number => {
+    if (h <= 0) return 0;
+    const result = computeSolid(pts, solidType, h, apexLabel);
+    return result.dihedralMatrix[faceAIdx]?.[faceBIdx] ?? 0;
+  };
+
+  const hMin = 0.001;
+  const hMax = 1000;
+  const angleAtMin = getDihedral(hMin);
+  const angleAtMax = getDihedral(hMax);
+  const minAngle = Math.min(angleAtMin, angleAtMax);
+  const maxAngle = Math.max(angleAtMin, angleAtMax);
+  const inRange = targetAngleDeg >= minAngle - 0.5 && targetAngleDeg <= maxAngle + 0.5;
+
+  if (!inRange) {
+    return { height: null, found: false, actualAngle: getDihedral(5),
+      iterations: [], inRange: false, minAngle, maxAngle, solveTarget: "height" };
+  }
+
+  const increasing = angleAtMax > angleAtMin;
+  let lo = hMin, hi = hMax;
+  const iterations: Array<{ h: number; angle: number }> = [];
+  const MAX_ITER = 60;
+  const TOL = 0.0001;
+
+  for (let i = 0; i < MAX_ITER; i++) {
+    const mid = (lo + hi) / 2;
+    const angle = getDihedral(mid);
+    iterations.push({ h: parseFloat(mid.toFixed(6)), angle: parseFloat(angle.toFixed(4)) });
+    if (Math.abs(angle - targetAngleDeg) < TOL) {
+      return { height: parseFloat(mid.toFixed(4)), found: true,
+        actualAngle: parseFloat(angle.toFixed(4)), iterations, inRange: true,
+        minAngle, maxAngle, solveTarget: "height" };
+    }
+    if (increasing) { if (angle < targetAngleDeg) lo = mid; else hi = mid; }
+    else { if (angle > targetAngleDeg) lo = mid; else hi = mid; }
+    if (hi - lo < TOL / 10) break;
+  }
+
+  const finalH = (lo + hi) / 2;
+  const finalAngle = getDihedral(finalH);
+  return { height: parseFloat(finalH.toFixed(4)), found: Math.abs(finalAngle - targetAngleDeg) < 0.05,
+    actualAngle: parseFloat(finalAngle.toFixed(4)), iterations, inRange: true,
+    minAngle, maxAngle, solveTarget: "height" };
 }

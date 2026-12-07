@@ -96,11 +96,36 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    /* iOS Safari: remove tap highlight flash */
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    height: 100%;
+    /* Prevent iOS Safari rubber-band scroll from misplacing touch targets */
+    overflow: hidden;
+  }
+  #root {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
   }
   body {
     @apply bg-background text-foreground;
     font-family: 'Space Grotesk', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
+    /* Prevent iOS Safari bounce scroll that can misplace touch targets */
+    overscroll-behavior: none;
+  }
+  button {
+    /* Ensure buttons are always touchable on iOS */
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* Prevent iOS Safari from auto-zooming on input focus (requires font-size >= 16px) */
+  input, select, textarea {
+    font-size: max(16px, 1em);
+    touch-action: manipulation;
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
@@ -222,6 +247,29 @@
   color: #ffb800;
 }
 
+/* The formula reference intentionally uses a light paper surface.  Reset the
+ * calculator's dark, colour-by-token math rules only inside that page so the
+ * KaTeX layout and contrast remain faithful to its own typesetting. */
+.formula-reference .katex,
+.formula-reference .katex .mord,
+.formula-reference .katex .mop,
+.formula-reference .katex .mrel,
+.formula-reference .katex .mbin,
+.formula-reference .katex .mpunct,
+.formula-reference .katex .mopen,
+.formula-reference .katex .mclose,
+.formula-reference .katex .textbf,
+.formula-reference .katex .mord.mathnormal + .mord {
+  color: #172033;
+}
+.formula-reference .katex-display {
+  margin: 0.28em 0;
+  overflow: visible;
+}
+.formula-reference .katex .mord.mathnormal + .mord {
+  color: #172033;
+}
+
 /* ── Scrollbar ── */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: #0a0e1a; }
@@ -236,4 +284,32 @@ input[type="number"]::-webkit-inner-spin-button,
 input[type="number"]::-webkit-outer-spin-button {
   opacity: 0.3;
   filter: invert(1);
+}
+
+/* Teaching tools inherit the calculator palette while keeping white diagrams. */
+.derivation-dialog button:focus-visible,
+.derivation-dialog select:focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: 3px;
+}
+.derivation-dialog button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  .derivation-dialog *, .derivation-dialog *::before, .derivation-dialog *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+@media (max-width: 640px) {
+  .derivation-dialog select { font-size: 16px; }
+}
+
+/* The vector cross-section is a white paper surface, not the dark dashboard. */
+.vector-angle-diagram .katex,
+.vector-angle-diagram .katex * {
+  color: inherit !important;
+}
+.vector-angle-diagram figcaption {
+  color: #475569;
 }
